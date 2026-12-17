@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LJK Scanner OMR — Scan & Rekap Nilai</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab-active {
+      color: #1d4ed8;
+      border-bottom: 2px solid #1d4ed8;
+      background-color: #eff6ff;
+    }
+    .bubble-btn {
+      transition: all 0.12s ease;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+          OMR
+        </div>
+        <div>
+          <h1 class="text-base font-bold text-slate-900 leading-tight">LJK Scanner</h1>
+          <p class="text-xs text-slate-500" id="headerSubtitle">Kelas 7.11 · 50 Soal PG</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnOpenAiModal" type="button" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">
+          AI Vision
+        </button>
+        <span id="badgeCount" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+          0 Siswa
+        </span>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-3xl mx-auto px-2 grid grid-cols-3 border-t border-slate-100 text-sm font-medium">
+      <button id="tabBtnScan" type="button" class="py-2.5 text-center tab-active rounded-t-lg">
+        Scan LJK
+      </button>
+      <button id="tabBtnKey" type="button" class="py-2.5 text-center text-slate-600 hover:text-slate-900 rounded-t-lg">
+        Kunci &amp; Kelas
+      </button>
+      <button id="tabBtnRecap" type="button" class="py-2.5 text-center text-slate-600 hover:text-slate-900 rounded-t-lg">
+        Rekap &amp; Excel
+      </button>
+    </nav>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toastBox" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden max-w-sm w-[90%]">
+    <div id="toastInner" class="px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium text-white text-center bg-slate-900"></div>
+  </div>
+
+  <!-- AI Vision Key Modal -->
+  <div id="aiModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Pengaturan Pembacaan AI (Gemini)</h3>
+        <button id="btnCloseAiModal" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        Hubungkan ke Gemini API agar foto LJK (termasuk kertas miring, bayangan, atau bulatan yang tidak sejajar) dibaca secara cerdas. Kunci API disimpan lokal di browser HP Anda saja.
+      </p>
+      <div>
+        <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key</label>
+        <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+      <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+        <input id="preferAiToggle" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+        Gunakan AI otomatis saat scan (otomatis jatuh ke mode lokal jika AI belum diatur)
+      </label>
+      <div class="pt-2 flex justify-end gap-2">
+        <button id="btnClearAiKey" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">
+          Hapus Key
+        </button>
+        <button id="btnSaveAiKey" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
+          Simpan Pengaturan AI
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200">
+      <h3 id="confirmTitle" class="text-base font-bold text-slate-900">Konfirmasi</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600 mt-1.5"></p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">
+          Batal
+        </button>
+        <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium bg-red-600 text-white hover:bg-red-700">
+          Ya, Lanjutkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-4 space-y-4">
+    <!-- TAB 1: SCAN LJK -->
+    <section id="panelScan" class="space-y-4">
+      <!-- Camera / Scanner Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Pemindai Kamera LJK</h2>
+            <p class="text-xs text-slate-500">Paskan kotak jawaban 1–50 di dalam bingkai biru</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnStartCamera" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-xs">
+              Buka Kamera
+            </button>
+            <button id="btnStopCamera" type="button" class="hidden px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200 text-slate-800 hover:bg-slate-300">
+              Matikan
+            </button>
+          </div>
+        </div>
+
+        <!-- Viewport -->
+        <div class="relative bg-slate-900 w-full aspect-[4/3] sm:aspect-[16/10] flex items-center justify-center overflow-hidden">
+          <video id="cameraVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
+          <canvas id="previewCanvas" class="w-full h-full object-contain hidden"></canvas>
+
+          <!-- Empty Placeholder -->
+          <div id="cameraPlaceholder" class="text-center px-6 py-8 text-slate-300 space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 mx-auto flex items-center justify-center text-blue-400 font-bold text-lg">
+              LJK
+            </div>
+            <p class="text-sm font-medium text-white">Kamera belum aktif</p>
+            <p class="text-xs text-slate-400 max-w-xs mx-auto">
+              Tekan <strong>Buka Kamera</strong> untuk scan langsung, atau uji dengan gambar / simulasi LJK di bawah.
+            </p>
+          </div>
+
+          <!-- Alignment Guide Overlay (shown when camera active) -->
+          <div id="guideOverlay" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center p-4">
+            <div class="w-full max-w-[92%] aspect-[2.35/1] border-2 border-dashed border-sky-400 rounded-lg shadow-[0_0_0_9999px_rgba(15,23,42,0.45)] relative">
+              <span class="absolute -top-6 left-1/2 -translate-x-1/2 bg-sky-500 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                Sejajarkan Kotak Jawaban di Sini
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Bar -->
+        <div class="p-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnCaptureScan" type="button" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs disabled:opacity-40" disabled>
+              Scan Sekarang
+            </button>
+            <label class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 cursor-pointer">
+              Pilih Gambar
+              <input id="fileUploadInput" type="file" accept="image/*" class="hidden" />
+            </label>
+            <button id="btnScanAi" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs">
+              Scan Pakai AI
+            </button>
+            <button id="btnRetakeImage" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">
+              Hapus &amp; Bidik Ulang
+            </button>
+            <button id="btnLoadDemo" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+              Uji Contoh LJK
+            </button>
+          </div>
+          <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+            <input id="autoCaptureToggle" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            Auto-Scan (2 dtk)
+          </label>
+        </div>
+      </div>
+
+      <!-- Scan Result & Student Mapping -->
+      <div id="scanResultCard" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Hasil Pembacaan Terakhir</h3>
+            <p class="text-xs text-slate-500" id="scanStatusText">Belum ada lembar jawaban yang dipindai.</p>
+          </div>
+          <div id="scorePill" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+            Nilai: 0
+          </div>
+        </div>
+
+        <!-- Student Name Input + Quick Select -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="studentNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Nama Siswa</label>
+            <input id="studentNameInput" type="text" placeholder="Ketik atau pilih nama siswa..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="studentRosterSelect" class="block text-xs font-semibold text-slate-700 mb-1">Pilih dari Daftar Siswa</label>
+            <select id="studentRosterSelect" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="">-- Pilih siswa (opsional) --</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Summary Stats of Current Sheet -->
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] text-slate-500">Terisi</div>
+            <div id="statFilled" class="text-base font-bold text-slate-900">0</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div class="text-[11px] text-emerald-700">Benar</div>
+            <div id="statCorrect" class="text-base font-bold text-emerald-800">0</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+            <div class="text-[11px] text-rose-700">Salah</div>
+            <div id="statWrong" class="text-base font-bold text-rose-800">0</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+            <div class="text-[11px] text-amber-700">Kosong/Dobel</div>
+            <div id="statBlank" class="text-base font-bold text-amber-800">0</div>
+          </div>
+        </div>
+
+        <!-- Editable Answer Grid (1..50) -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-700">Koreksi Manual Cepat (Klik huruf untuk ubah)</span>
+            <button id="btnClearCurrent" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800">Reset Hasil</button>
+          </div>
+          <div id="detectedGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Save Button -->
+        <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <p class="text-[11px] text-slate-500">Jika nama kosong saat disimpan, otomatis diberi nomor urut siswa.</p>
+          <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+            <button id="btnSaveStudent" type="button" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-xs">
+              Simpan ke Rekap
+            </button>
+            <button id="btnSaveAndNext" type="button" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs">
+              Simpan &amp; Scan Siswa Berikutnya
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: KUNCI JAWABAN & PENGATURAN -->
+    <section id="panelKey" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-4">
+        <h2 class="text-sm font-bold text-slate-900">Pengaturan Kelas &amp; Soal</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="classNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Nama Kelas</label>
+            <input id="classNameInput" type="text" value="7.11" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="questionCountSelect" class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Soal PG</label>
+            <select id="questionCountSelect" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="50" selected>50 Soal (5 Kolom)</option>
+              <option value="40">40 Soal (4 Kolom)</option>
+            </select>
+          </div>
+          <div>
+            <label for="sensitivityRange" class="block text-xs font-semibold text-slate-700 mb-1">
+              Sensitivitas Bulatan (<span id="sensitivityVal">72</span>%)
+            </label>
+            <input id="sensitivityRange" type="range" min="50" max="90" value="72" class="w-full accent-blue-600 mt-2" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Answer Key Editor -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Kunci Jawaban</h2>
+            <p class="text-xs text-slate-500">Tempel cepat (contoh: ABCDA...) atau klik langsung per nomor</p>
+          </div>
+          <button id="btnFillSampleKey" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Isi Kunci Contoh
+          </button>
+        </div>
+        <div class="flex gap-2">
+          <input id="bulkKeyInput" type="text" placeholder="Tempel deretan kunci, misal: DBAAAABBC..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <button id="btnApplyBulkKey" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">
+            Terapkan
+          </button>
+        </div>
+        <div id="answerKeyGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2 max-h-80 overflow-y-auto pr-1"></div>
+      </div>
+
+      <!-- Student Roster Input -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Daftar Nama Siswa (Opsional)</h2>
+          <p class="text-xs text-slate-500">Satu nama per baris agar tinggal pilih saat selesai scan</p>
+        </div>
+        <textarea id="rosterTextarea" rows="5" placeholder="ADITYA PRATAMA&#10;AISYAH PUTRI&#10;BUDI SANTOSO" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+        <div class="flex justify-end">
+          <button id="btnSaveRoster" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800">
+            Simpan Daftar Siswa
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REKAP & EXCEL -->
+    <section id="panelRecap" class="hidden space-y-4">
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="text-xs text-slate-500">Total Siswa</div>
+          <div id="recapTotal" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+        </div>
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="text-xs text-slate-500">Rata-rata Nilai</div>
+          <div id="recapAvg" class="text-xl font-bold text-blue-700 mt-0.5">0</div>
+        </div>
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="text-xs text-slate-500">Nilai Tertinggi</div>
+          <div id="recapMax" class="text-xl font-bold text-emerald-700 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Tabel Rekap Jawaban</h2>
+            <p class="text-xs text-slate-500">Siap diunduh ke format Excel (.xlsx)</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnExportExcel" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs">
+              Download Excel (.xlsx)
+            </button>
+            <button id="btnClearRecap" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">
+              Hapus Semua
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr id="recapTableHead"></tr>
+            </thead>
+            <tbody id="recapTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <canvas id="workCanvas" class="hidden"></canvas>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'ljk_scanner_omr_v1';
+      const OPTIONS = ['A', 'B', 'C', 'D'];
+
+      let state = {
+        className: '7.11',
+        questionCount: 50,
+        sensitivity: 72,
+        answerKey: Array(50).fill('A'),
+        roster: ['ADITYA PRATAMA', 'AISYAH PUTRI', 'BUDI SANTOSO', 'KHOIRUNISA PUTRI'],
+        records: [],
+        currentAnswers: Array(50).fill('')
+      };
+
+      let cameraStream = null;
+      let autoScanTimer = null;
+      let pendingConfirmAction = null;
+      let geminiApiKey = '';
+      let preferAi = false;
+      let lastCapturedDataUrl = '';
+
+      // DOM References
+      const els = {
+        headerSubtitle: document.getElementById('headerSubtitle'),
+        badgeCount: document.getElementById('badgeCount'),
+        tabBtnScan: document.getElementById('tabBtnScan'),
+        tabBtnKey: document.getElementById('tabBtnKey'),
+        tabBtnRecap: document.getElementById('tabBtnRecap'),
+        panelScan: document.getElementById('panelScan'),
+        panelKey: document.getElementById('panelKey'),
+        panelRecap: document.getElementById('panelRecap'),
+        btnStartCamera: document.getElementById('btnStartCamera'),
+        btnStopCamera: document.getElementById('btnStopCamera'),
+        btnCaptureScan: document.getElementById('btnCaptureScan'),
+        fileUploadInput: document.getElementById('fileUploadInput'),
+        btnLoadDemo: document.getElementById('btnLoadDemo'),
+        autoCaptureToggle: document.getElementById('autoCaptureToggle'),
+        cameraVideo: document.getElementById('cameraVideo'),
+        previewCanvas: document.getElementById('previewCanvas'),
+        workCanvas: document.getElementById('workCanvas'),
+        cameraPlaceholder: document.getElementById('cameraPlaceholder'),
+        guideOverlay: document.getElementById('guideOverlay'),
+        scanStatusText: document.getElementById('scanStatusText'),
+        scorePill: document.getElementById('scorePill'),
+        studentNameInput: document.getElementById('studentNameInput'),
+        studentRosterSelect: document.getElementById('studentRosterSelect'),
+        statFilled: document.getElementById('statFilled'),
+        statCorrect: document.getElementById('statCorrect'),
+        statWrong: document.getElementById('statWrong'),
+        statBlank: document.getElementById('statBlank'),
+        detectedGrid: document.getElementById('detectedGrid'),
+        btnClearCurrent: document.getElementById('btnClearCurrent'),
+        btnSaveStudent: document.getElementById('btnSaveStudent'),
+        btnSaveAndNext: document.getElementById('btnSaveAndNext'),
+        btnOpenAiModal: document.getElementById('btnOpenAiModal'),
+        aiModal: document.getElementById('aiModal'),
+        btnCloseAiModal: document.getElementById('btnCloseAiModal'),
+        geminiApiKeyInput: document.getElementById('geminiApiKeyInput'),
+        preferAiToggle: document.getElementById('preferAiToggle'),
+        btnClearAiKey: document.getElementById('btnClearAiKey'),
+        btnSaveAiKey: document.getElementById('btnSaveAiKey'),
+        btnScanAi: document.getElementById('btnScanAi'),
+        btnRetakeImage: document.getElementById('btnRetakeImage'),
+        classNameInput: document.getElementById('classNameInput'),
+        questionCountSelect: document.getElementById('questionCountSelect'),
+        sensitivityRange: document.getElementById('sensitivityRange'),
+        sensitivityVal: document.getElementById('sensitivityVal'),
+        bulkKeyInput: document.getElementById('bulkKeyInput'),
+        btnApplyBulkKey: document.getElementById('btnApplyBulkKey'),
+        btnFillSampleKey: document.getElementById('btnFillSampleKey'),
+        answerKeyGrid: document.getElementById('answerKeyGrid'),
+        rosterTextarea: document.getElementById('rosterTextarea'),
+        btnSaveRoster: document.getElementById('btnSaveRoster'),
+        recapTotal: document.getElementById('recapTotal'),
+        recapAvg: document.getElementById('recapAvg'),
+        recapMax: document.getElementById('recapMax'),
+        recapTableHead: document.getElementById('recapTableHead'),
+        recapTableBody: document.getElementById('recapTableBody'),
+        btnExportExcel: document.getElementById('btnExportExcel'),
+        btnClearRecap: document.getElementById('btnClearRecap'),
+        toastBox: document.getElementById('toastBox'),
+        toastInner: document.getElementById('toastInner'),
+        confirmModal: document.getElementById('confirmModal'),
+        confirmTitle: document.getElementById('confirmTitle'),
+        confirmMessage: document.getElementById('confirmMessage'),
+        confirmCancelBtn: document.getElementById('confirmCancelBtn'),
+        confirmOkBtn: document.getElementById('confirmOkBtn')
+      };
+
+      function showToast(msg, isError) {
+        els.toastInner.textContent = msg;
+        els.toastInner.className = 'px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium text-white text-center ' +
+          (isError ? 'bg-rose-600' : 'bg-slate-900');
+        els.toastBox.classList.remove('hidden');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(function () {
+          els.toastBox.classList.add('hidden');
+        }, 2600);
+      }
+
+      function openConfirm(title, message, onConfirm) {
+        els.confirmTitle.textContent = title;
+        els.confirmMessage.textContent = message;
+        pendingConfirmAction = onConfirm;
+        els.confirmModal.classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        els.confirmModal.classList.add('hidden');
+        pendingConfirmAction = null;
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            className: state.className,
+            questionCount: state.questionCount,
+            sensitivity: state.sensitivity,
+            answerKey: state.answerKey,
+            roster: state.roster,
+            records: state.records,
+            geminiApiKey: geminiApiKey,
+            preferAi: preferAi
+          }));
+        } catch (e) {
+          // Storage blocked or quota exceeded
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed.className) state.className = parsed.className;
+          if (parsed.questionCount === 40 || parsed.questionCount === 50) state.questionCount = parsed.questionCount;
+          if (typeof parsed.sensitivity === 'number') state.sensitivity = parsed.sensitivity;
+          if (Array.isArray(parsed.answerKey) && parsed.answerKey.length >= 50) state.answerKey = parsed.answerKey;
+          if (Array.isArray(parsed.roster)) state.roster = parsed.roster;
+          if (Array.isArray(parsed.records)) state.records = parsed.records;
+          if (typeof parsed.geminiApiKey === 'string') geminiApiKey = parsed.geminiApiKey;
+          if (typeof parsed.preferAi === 'boolean') preferAi = parsed.preferAi;
+        } catch (e) {
+          // Ignore storage error
+        }
+      }
+
+      function switchTab(tabName) {
+        const tabs = [
+          { name: 'scan', btn: els.tabBtnScan, panel: els.panelScan },
+          { name: 'key', btn: els.tabBtnKey, panel: els.panelKey },
+          { name: 'recap', btn: els.tabBtnRecap, panel: els.panelRecap }
+        ];
+        tabs.forEach(function (t) {
+          if (t.name === tabName) {
+            t.btn.classList.add('tab-active');
+            t.btn.classList.remove('text-slate-600');
+            t.panel.classList.remove('hidden');
+          } else {
+            t.btn.classList.remove('tab-active');
+            t.btn.classList.add('text-slate-600');
+            t.panel.classList.add('hidden');
+          }
+        });
+        if (tabName === 'recap') renderRecap();
+      }
+
+      function computeScore(answers) {
+        const total = state.questionCount;
+        let correct = 0;
+        let wrong = 0;
+        let blank = 0;
+        let filled = 0;
+        for (let i = 0; i < total; i++) {
+          const ans = answers[i] || '';
+          const key = state.answerKey[i] || 'A';
+          if (ans === '' || ans === '?') {
+            blank++;
+          } else {
+            filled++;
+            if (ans === key) correct++;
+            else wrong++;
+          }
+        }
+        const score = total > 0 ? Math.round((correct / total) * 100) : 0;
+        return { filled, correct, wrong, blank, score };
+      }
+
+      function renderHeader() {
+        els.headerSubtitle.textContent = 'Kelas ' + state.className + ' · ' + state.questionCount + ' Soal PG';
+        els.badgeCount.textContent = state.records.length + ' Siswa';
+      }
+
+      function renderRosterControls() {
+        els.rosterTextarea.value = state.roster.join('\n');
+        const scannedNames = new Set(state.records.map(function (r) { return r.name.toUpperCase(); }));
+        els.studentRosterSelect.innerHTML = '<option value="">-- Pilih siswa (opsional) --</option>';
+        state.roster.forEach(function (name) {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = scannedNames.has(name.toUpperCase()) ? name + ' (Sudah)' : name;
+          els.studentRosterSelect.appendChild(opt);
+        });
+      }
+
+      function renderDetectedGrid() {
+        const total = state.questionCount;
+        const stats = computeScore(state.currentAnswers);
+        els.statFilled.textContent = stats.filled;
+        els.statCorrect.textContent = stats.correct;
+        els.statWrong.textContent = stats.wrong;
+        els.statBlank.textContent = stats.blank;
+
+        if (stats.filled > 0) {
+          els.scorePill.textContent = 'Nilai: ' + stats.score;
+          els.scorePill.classList.remove('hidden');
+        } else {
+          els.scorePill.classList.add('hidden');
+        }
+
+        els.detectedGrid.innerHTML = '';
+        for (let i = 0; i < total; i++) {
+          const ans = state.currentAnswers[i] || '';
+          const key = state.answerKey[i] || 'A';
+          const isMatch = ans !== '' && ans === key;
+          const isWrong = ans !== '' && ans !== '?' && ans !== key;
+          let badgeClass = 'bg-slate-100 text-slate-500 border-slate-200';
+          if (isMatch) badgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+          else if (isWrong) badgeClass = 'bg-rose-50 text-rose-800 border-rose-200';
+          else if (ans === '?') badgeClass = 'bg-amber-50 text-amber-800 border-amber-200';
+
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between px-2 py-1.5 rounded-lg border text-xs ' + badgeClass;
+
+          const numSpan = document.createElement('span');
+          numSpan.className = 'font-semibold w-6';
+          numSpan.textContent = (i + 1) + '.';
+
+          const btnGroup = document.createElement('div');
+          btnGroup.className = 'flex gap-1';
+
+          OPTIONS.forEach(function (opt) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = opt;
+            b.className = 'w-5 h-5 rounded text-[11px] font-bold bubble-btn ' +
+              (ans === opt ? 'bg-blue-600 text-white' : 'bg-white/80 text-slate-600 hover:bg-white');
+            b.addEventListener('click', function () {
+              state.currentAnswers[i] = state.currentAnswers[i] === opt ? '' : opt;
+              renderDetectedGrid();
+            });
+            btnGroup.appendChild(b);
+          });
+
+          row.appendChild(numSpan);
+          row.appendChild(btnGroup);
+          els.detectedGrid.appendChild(row);
+        }
+      }
+
+      function renderAnswerKeyGrid() {
+        const total = state.questionCount;
+        els.answerKeyGrid.innerHTML = '';
+        for (let i = 0; i < total; i++) {
+          const card = document.createElement('div');
+          card.className = 'flex items-center justify-between px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs';
+
+          const numSpan = document.createElement('span');
+          numSpan.className = 'font-semibold text-slate-700 w-6';
+          numSpan.textContent = (i + 1) + '.';
+
+          const btnGroup = document.createElement('div');
+          btnGroup.className = 'flex gap-1';
+          const currentKey = state.answerKey[i] || 'A';
+
+          OPTIONS.forEach(function (opt) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = opt;
+            b.className = 'w-5 h-5 rounded text-[11px] font-bold bubble-btn ' +
+              (currentKey === opt ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200');
+            b.addEventListener('click', function () {
+              state.answerKey[i] = opt;
+              saveState();
+              renderAnswerKeyGrid();
+              renderDetectedGrid();
+            });
+            btnGroup.appendChild(b);
+          });
+
+          card.appendChild(numSpan);
+          card.appendChild(btnGroup);
+          els.answerKeyGrid.appendChild(card);
+        }
+      }
+
+      function renderRecap() {
+        const totalQ = state.questionCount;
+        const count = state.records.length;
+        els.recapTotal.textContent = count;
+
+        if (count > 0) {
+          let sum = 0;
+          let max = 0;
+          state.records.forEach(function (r) {
+            const sc = computeScore(r.answers).score;
+            sum += sc;
+            if (sc > max) max = sc;
+          });
+          els.recapAvg.textContent = Math.round(sum / count);
+          els.recapMax.textContent = max;
+        } else {
+          els.recapAvg.textContent = '0';
+          els.recapMax.textContent = '0';
+        }
+
+        // Table Header
+        els.recapTableHead.innerHTML = '';
+        const baseCols = ['No', 'Nama Siswa', 'Kelas', 'Nilai', 'Aksi'];
+        baseCols.forEach(function (c) {
+          const th = document.createElement('th');
+          th.className = 'px-3 py-2.5 font-semibold whitespace-nowrap';
+          th.textContent = c;
+          els.recapTableHead.appendChild(th);
+        });
+        for (let q = 1; q <= totalQ; q++) {
+          const th = document.createElement('th');
+          th.className = 'px-2 py-2.5 font-semibold text-center whitespace-nowrap';
+          th.textContent = q;
+          els.recapTableHead.appendChild(th);
+        }
+
+        // Table Body
+        els.recapTableBody.innerHTML = '';
+        if (count === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 5 + totalQ;
+          td.className = 'px-4 py-8 text-center text-slate-500';
+          td.textContent = 'Belum ada data siswa tersimpan. Scan LJK di tab pertama lalu tekan Simpan.';
+          tr.appendChild(td);
+          els.recapTableBody.appendChild(tr);
+          return;
+        }
+
+        state.records.forEach(function (rec, idx) {
+          const stats = computeScore(rec.answers);
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+
+          const tdNo = document.createElement('td');
+          tdNo.className = 'px-3 py-2 font-medium text-slate-500';
+          tdNo.textContent = idx + 1;
+          tr.appendChild(tdNo);
+
+          const tdName = document.createElement('td');
+          tdName.className = 'px-3 py-2 font-semibold text-slate-900 whitespace-nowrap';
+          tdName.textContent = rec.name;
+          tr.appendChild(tdName);
+
+          const tdClass = document.createElement('td');
+          tdClass.className = 'px-3 py-2 text-slate-600 whitespace-nowrap';
+          tdClass.textContent = rec.className;
+          tr.appendChild(tdClass);
+
+          const tdScore = document.createElement('td');
+          tdScore.className = 'px-3 py-2 font-bold text-blue-700';
+          tdScore.textContent = stats.score;
+          tr.appendChild(tdScore);
+
+          const tdAct = document.createElement('td');
+          tdAct.className = 'px-3 py-2';
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'text-rose-600 hover:underline font-medium';
+          delBtn.textContent = 'Hapus';
+          delBtn.addEventListener('click', function () {
+            state.records.splice(idx, 1);
+            saveState();
+            renderHeader();
+            renderRosterControls();
+            renderRecap();
+            showToast('Data siswa dihapus.');
+          });
+          tdAct.appendChild(delBtn);
+          tr.appendChild(tdAct);
+
+          for (let q = 0; q < totalQ; q++) {
+            const tdQ = document.createElement('td');
+            const val = rec.answers[q] || '-';
+            const isRight = val === state.answerKey[q];
+            tdQ.className = 'px-2 py-2 text-center font-medium ' +
+              (val === '-' || val === '?' ? 'text-amber-600' : (isRight ? 'text-emerald-700' : 'text-rose-600'));
+            tdQ.textContent = val;
+            tr.appendChild(tdQ);
+          }
+
+          els.recapTableBody.appendChild(tr);
+        });
+      }
+
+      function clearImageAndRetake() {
+        lastCapturedDataUrl = '';
+        state.currentAnswers = Array(50).fill('');
+        els.previewCanvas.classList.add('hidden');
+        els.scorePill.classList.add('hidden');
+        els.scanStatusText.textContent = 'Gambar dihapus. Silakan bidik ulang atau pilih gambar baru.';
+        renderDetectedGrid();
+        if (cameraStream) {
+          els.cameraVideo.classList.remove('hidden');
+          els.guideOverlay.classList.remove('hidden');
+          els.cameraPlaceholder.classList.add('hidden');
+          showToast('Siap membidik ulang lewat kamera.');
+        } else {
+          els.cameraPlaceholder.classList.remove('hidden');
+          startCamera();
+        }
+      }
+
+      function applyDetectedAnswers(detected, sourceLabel) {
+        state.currentAnswers = detected.slice(0, 50);
+        while (state.currentAnswers.length < 50) state.currentAnswers.push('');
+        els.cameraVideo.classList.add('hidden');
+        els.guideOverlay.classList.add('hidden');
+        els.cameraPlaceholder.classList.add('hidden');
+        els.previewCanvas.classList.remove('hidden');
+
+        const stats = computeScore(state.currentAnswers);
+        els.scanStatusText.textContent = (sourceLabel || 'Scan') + ': ' + stats.filled + '/' + state.questionCount + ' soal · Nilai ' + stats.score;
+        renderDetectedGrid();
+        showToast((sourceLabel || 'Scan') + ' selesai (' + stats.filled + ' soal terbaca).');
+      }
+
+      // Improved OMR Engine: adaptive row contrast + inner-core sampling so clear bubbles are reliably read
+      function runOmrOnImage(sourceElement, isCroppedBox) {
+        const W = 1200;
+        const H = 510;
+        const work = els.workCanvas;
+        work.width = W;
+        work.height = H;
+        const ctx = work.getContext('2d', { willReadFrequently: true });
+
+        if (isCroppedBox) {
+          ctx.drawImage(sourceElement, 0, 0, W, H);
+        } else {
+          const sw = sourceElement.videoWidth || sourceElement.width;
+          const sh = sourceElement.videoHeight || sourceElement.height;
+          const cropW = sw * 0.92;
+          const cropH = Math.min(sh * 0.92, cropW / 2.35);
+          const sx = (sw - cropW) / 2;
+          const sy = (sh - cropH) / 2;
+          ctx.drawImage(sourceElement, sx, sy, cropW, cropH, 0, 0, W, H);
+        }
+
+        try {
+          lastCapturedDataUrl = work.toDataURL('image/jpeg', 0.85);
+        } catch (e) {
+          lastCapturedDataUrl = '';
+        }
+
+        const imgData = ctx.getImageData(0, 0, W, H);
+        const data = imgData.data;
+
+        function getInnerDarkness(cx, cy, radius) {
+          // Sample inner 70% of bubble circle to avoid ring border bias
+          const rInner = radius * 0.72;
+          let sum = 0;
+          let cnt = 0;
+          const x0 = Math.max(0, Math.floor(cx - rInner));
+          const x1 = Math.min(W - 1, Math.ceil(cx + rInner));
+          const y0 = Math.max(0, Math.floor(cy - rInner));
+          const y1 = Math.min(H - 1, Math.ceil(cy + rInner));
+          for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
+              const dx = x - cx;
+              const dy = y - cy;
+              if (dx * dx + dy * dy <= rInner * rInner) {
+                const idx = (y * W + x) * 4;
+                const gray = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+                sum += gray;
+                cnt++;
+              }
+            }
+          }
+          return cnt > 0 ? sum / cnt : 255;
+        }
+
+        const prev = els.previewCanvas;
+        prev.width = W;
+        prev.height = H;
+        const pCtx = prev.getContext('2d');
+        pCtx.drawImage(work, 0, 0, W, H);
+
+        const blocks = state.questionCount === 40 ? 4 : 5;
+        const blockWidth = W / 5;
+        const startY = 44;
+        const rowStep = 44.5;
+        const bubbleRadius = 12;
+        // Sensitivity slider (50..90): higher sensitivity = easier to count shaded bubbles
+        const thresholdRatio = 0.52 + ((state.sensitivity - 50) / 40) * 0.34;
+        const minDelta = Math.max(12, 34 - ((state.sensitivity - 50) / 40) * 18);
+
+        const detected = Array(50).fill('');
+
+        for (let b = 0; b < blocks; b++) {
+          const blockX = b * blockWidth;
+          const optXs = [
+            blockX + blockWidth * 0.41,
+            blockX + blockWidth * 0.53,
+            blockX + blockWidth * 0.65,
+            blockX + blockWidth * 0.77
+          ];
+
+          for (let r = 0; r < 10; r++) {
+            const qIndex = b * 10 + r;
+            const cy = startY + r * rowStep;
+            const grays = optXs.map(function (cx) {
+              return getInnerDarkness(cx, cy, bubbleRadius);
+            });
+
+            const maxGray = Math.max.apply(null, grays);
+            const sorted = grays.slice().sort(function (a, bVal) { return a - bVal; });
+            const darkest = sorted[0];
+            const secondDarkest = sorted[1];
+
+            let chosen = '';
+            if ((maxGray - darkest) >= minDelta && darkest <= maxGray * thresholdRatio) {
+              if ((secondDarkest - darkest) < 12 && secondDarkest <= maxGray * thresholdRatio) {
+                chosen = '?';
+              } else {
+                chosen = OPTIONS[grays.indexOf(darkest)];
+              }
+            }
+            detected[qIndex] = chosen;
+
+            optXs.forEach(function (cx, optIdx) {
+              if (OPTIONS[optIdx] === chosen) {
+                pCtx.beginPath();
+                pCtx.arc(cx, cy, bubbleRadius + 3, 0, Math.PI * 2);
+                pCtx.lineWidth = 3;
+                pCtx.strokeStyle = chosen === state.answerKey[qIndex] ? '#10b981' : '#ef4444';
+                pCtx.stroke();
+              } else if (chosen === '?' && grays[optIdx] <= maxGray * thresholdRatio) {
+                pCtx.beginPath();
+                pCtx.arc(cx, cy, bubbleRadius + 3, 0, Math.PI * 2);
+                pCtx.lineWidth = 3;
+                pCtx.strokeStyle = '#f59e0b';
+                pCtx.stroke();
+              }
+            });
+          }
+        }
+
+        applyDetectedAnswers(detected, 'Scan Lokal');
+      }
+
+      function captureFullFrameToCanvas(sourceElement) {
+        const sw = sourceElement.videoWidth || sourceElement.naturalWidth || sourceElement.width || 1280;
+        const sh = sourceElement.videoHeight || sourceElement.naturalHeight || sourceElement.height || 720;
+        const maxW = 1280;
+        const scale = sw > maxW ? (maxW / sw) : 1;
+        const tw = Math.max(320, Math.round(sw * scale));
+        const th = Math.max(240, Math.round(sh * scale));
+
+        const prev = els.previewCanvas;
+        prev.width = tw;
+        prev.height = th;
+        const pCtx = prev.getContext('2d');
+        pCtx.drawImage(sourceElement, 0, 0, tw, th);
+        lastCapturedDataUrl = prev.toDataURL('image/jpeg', 0.82);
+
+        els.cameraVideo.classList.add('hidden');
+        els.guideOverlay.classList.add('hidden');
+        els.cameraPlaceholder.classList.add('hidden');
+        prev.classList.remove('hidden');
+        return lastCapturedDataUrl;
+      }
+
+      async function scanWithGeminiAi() {
+        if (!geminiApiKey) {
+          els.geminiApiKeyInput.value = '';
+          els.preferAiToggle.checked = true;
+          els.aiModal.classList.remove('hidden');
+          showToast('Isi Gemini API Key dulu agar pembacaan AI berjalan.', true);
+          return;
+        }
+        if (!lastCapturedDataUrl) {
+          if (cameraStream && !els.cameraVideo.classList.contains('hidden')) {
+            captureFullFrameToCanvas(els.cameraVideo);
+          } else {
+            showToast('Ambil atau pilih foto LJK terlebih dahulu.', true);
+            return;
+          }
+        }
+        if (!lastCapturedDataUrl) return;
+
+        const base64Match = lastCapturedDataUrl.match(/^data:([^;]+);base64,(.+)$/);
+        if (!base64Match) {
+          showToast('Format gambar tidak valid untuk AI.', true);
+          return;
+        }
+
+        els.btnScanAi.disabled = true;
+        els.btnScanAi.textContent = 'Membaca AI...';
+        try {
+          const promptText =
+            'Baca lembar jawaban pilihan ganda ini untuk soal nomor 1 sampai ' + state.questionCount + '. ' +
+            'Kembalikan HANYA array JSON berisi ' + state.questionCount + ' string ("A", "B", "C", "D", atau "" jika kosong), ' +
+            'urut dari nomor 1 sampai ' + state.questionCount + '. Contoh: ["A","C","B",...]';
+
+          const resp = await fetch(
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(geminiApiKey),
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [
+                    { text: promptText },
+                    { inline_data: { mime_type: base64Match[1], data: base64Match[2] } }
+                  ]
+                }]
+              })
+            }
+          );
+
+          if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status);
+          }
+          const data = await resp.json();
+          const rawText = (((data.candidates || [])[0] || {}).content || {}).parts
+            ? data.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('')
+            : '';
+          const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+          if (!jsonMatch) {
+            throw new Error('Format respons AI tidak dikenali');
+          }
+          const arr = JSON.parse(jsonMatch[0]);
+          const parsed = Array(50).fill('');
+          for (let i = 0; i < state.questionCount; i++) {
+            const val = String(arr[i] || '').trim().toUpperCase();
+            parsed[i] = ['A', 'B', 'C', 'D'].indexOf(val) >= 0 ? val : '';
+          }
+          applyDetectedAnswers(parsed, 'Scan AI');
+        } catch (err) {
+          showToast('Gagal membaca via AI, hasil scan lokal tetap dipakai.', true);
+        } finally {
+          els.btnScanAi.disabled = false;
+          els.btnScanAi.textContent = 'Scan Pakai AI';
+        }
+      }
+
+      // Generate a realistic 50-question synthetic LJK sheet for instant testing
+      function loadDemoSheet() {
+        const W = 1200;
+        const H = 510;
+        const demo = document.createElement('canvas');
+        demo.width = W;
+        demo.height = H;
+        const ctx = demo.getContext('2d');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, W - 8, H - 8);
+
+        const blocks = state.questionCount === 40 ? 4 : 5;
+        const blockWidth = W / 5;
+        const startY = 44;
+        const rowStep = 44.5;
+
+        ctx.font = 'bold 14px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let b = 0; b < blocks; b++) {
+          const blockX = b * blockWidth;
+          const optXs = [
+            blockX + blockWidth * 0.41,
+            blockX + blockWidth * 0.53,
+            blockX + blockWidth * 0.65,
+            blockX + blockWidth * 0.77
+          ];
+          for (let r = 0; r < 10; r++) {
+            const qNum = b * 10 + r + 1;
+            const cy = startY + r * rowStep;
+
+            ctx.fillStyle = '#1e293b';
+            ctx.fillText(String(qNum), blockX + blockWidth * 0.23, cy);
+
+            // Pick a deterministic answer mostly matching key, plus 1 blank on Q44
+            const pickIdx = (qNum === 44) ? -1 : ((qNum % 7 === 0) ? (qNum % 4) : OPTIONS.indexOf(state.answerKey[qNum - 1] || 'A'));
+
+            optXs.forEach(function (cx, idx) {
+              ctx.beginPath();
+              ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+              if (idx === pickIdx) {
+                ctx.fillStyle = '#111827';
+                ctx.fill();
+              } else {
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#334155';
+                ctx.stroke();
+                ctx.fillStyle = '#334155';
+                ctx.fillText(OPTIONS[idx], cx, cy + 0.5);
+              }
+            });
+          }
+        }
+
+        if (!els.studentNameInput.value.trim()) {
+          els.studentNameInput.value = 'CONTOH SISWA (UJI)';
+        }
+        runOmrOnImage(demo, true);
+      }
+
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Browser tidak mendukung kamera. Gunakan Pilih Gambar.', true);
+          return;
+        }
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+          els.cameraVideo.srcObject = cameraStream;
+          els.cameraVideo.classList.remove('hidden');
+          els.guideOverlay.classList.remove('hidden');
+          els.cameraPlaceholder.classList.add('hidden');
+          els.previewCanvas.classList.add('hidden');
+          els.btnStartCamera.classList.add('hidden');
+          els.btnStopCamera.classList.remove('hidden');
+          els.btnCaptureScan.disabled = false;
+          showToast('Kamera aktif. Arahkan ke kotak LJK.');
+        } catch (err) {
+          showToast('Izin kamera ditolak atau kamera tidak tersedia.', true);
+        }
+      }
+
+      function stopCamera() {
+        if (autoScanTimer) {
+          clearInterval(autoScanTimer);
+          autoScanTimer = null;
+          els.autoCaptureToggle.checked = false;
+        }
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(function (t) { t.stop(); });
+          cameraStream = null;
+        }
+        els.cameraVideo.srcObject = null;
+        els.cameraVideo.classList.add('hidden');
+        els.guideOverlay.classList.add('hidden');
+        els.btnStartCamera.classList.remove('hidden');
+        els.btnStopCamera.classList.add('hidden');
+        els.btnCaptureScan.disabled = true;
+        if (els.previewCanvas.classList.contains('hidden')) {
+          els.cameraPlaceholder.classList.remove('hidden');
+        }
+      }
+
+      function exportToExcel() {
+        if (typeof XLSX === 'undefined') {
+          showToast('Library Excel masih dimuat, coba lagi sebentar.', true);
+          return;
+        }
+        if (state.records.length === 0) {
+          showToast('Belum ada data siswa untuk diunduh.', true);
+          return;
+        }
+        const totalQ = state.questionCount;
+        const header = ['No', 'Nama Siswa', 'Kelas', 'Nilai'];
+        for (let q = 1; q <= totalQ; q++) header.push(q);
+
+        const rows = [header];
+        state.records.forEach(function (rec, idx) {
+          const stats = computeScore(rec.answers);
+          const row = [idx + 1, rec.name, rec.className, stats.score];
+          for (let q = 0; q < totalQ; q++) {
+            row.push(rec.answers[q] || '');
+          }
+          rows.push(row);
+        });
+
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Rekap ' + state.className);
+        const safeName = state.className.replace(/[^a-zA-Z0-9_-]/g, '_');
+        XLSX.writeFile(wb, 'Rekap_LJK_' + safeName + '.xlsx');
+        showToast('File Excel berhasil diunduh!');
+      }
+
+      // Event Listeners
+      els.tabBtnScan.addEventListener('click', function () { switchTab('scan'); });
+      els.tabBtnKey.addEventListener('click', function () { switchTab('key'); });
+      els.tabBtnRecap.addEventListener('click', function () { switchTab('recap'); });
+
+      els.btnStartCamera.addEventListener('click', startCamera);
+      els.btnStopCamera.addEventListener('click', stopCamera);
+
+      els.btnCaptureScan.addEventListener('click', function () {
+        if (!cameraStream) return;
+        if (geminiApiKey && (preferAi || true)) {
+          captureFullFrameToCanvas(els.cameraVideo);
+          scanWithGeminiAi();
+        } else {
+          runOmrOnImage(els.cameraVideo, false);
+        }
+      });
+
+      els.autoCaptureToggle.addEventListener('change', function () {
+        if (els.autoCaptureToggle.checked) {
+          if (!cameraStream) {
+            els.autoCaptureToggle.checked = false;
+            showToast('Buka kamera dulu sebelum mengaktifkan Auto-Scan.', true);
+            return;
+          }
+          autoScanTimer = setInterval(function () {
+            if (cameraStream && !els.cameraVideo.classList.contains('hidden')) {
+              runOmrOnImage(els.cameraVideo, false);
+            }
+          }, 2000);
+          showToast('Auto-Scan aktif setiap 2 detik.');
+        } else if (autoScanTimer) {
+          clearInterval(autoScanTimer);
+          autoScanTimer = null;
+        }
+      });
+
+      els.fileUploadInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const img = new Image();
+        img.onload = function () {
+          stopCamera();
+          if (geminiApiKey) {
+            captureFullFrameToCanvas(img);
+            scanWithGeminiAi();
+          } else {
+            runOmrOnImage(img, true);
+          }
+          URL.revokeObjectURL(img.src);
+        };
+        img.src = URL.createObjectURL(file);
+        els.fileUploadInput.value = '';
+      });
+
+      els.btnLoadDemo.addEventListener('click', function () {
+        stopCamera();
+        loadDemoSheet();
+      });
+
+      els.studentRosterSelect.addEventListener('change', function () {
+        if (els.studentRosterSelect.value) {
+          els.studentNameInput.value = els.studentRosterSelect.value;
+        }
+      });
+
+      els.btnClearCurrent.addEventListener('click', function () {
+        state.currentAnswers = Array(50).fill('');
+        els.scanStatusText.textContent = 'Hasil scan direset.';
+        els.previewCanvas.classList.add('hidden');
+        if (cameraStream) {
+          els.cameraVideo.classList.remove('hidden');
+          els.guideOverlay.classList.remove('hidden');
+          els.cameraPlaceholder.classList.add('hidden');
+        } else {
+          els.cameraPlaceholder.classList.remove('hidden');
+        }
+        renderDetectedGrid();
+      });
+
+      function saveCurrentStudentRecord(prepareNextScan) {
+        let name = els.studentNameInput.value.trim();
+        if (!name) {
+          // Pick next unscanned student from roster if available, otherwise sequential label
+          const scannedUpper = new Set(state.records.map(function (r) { return r.name.toUpperCase(); }));
+          const nextRoster = state.roster.find(function (n) { return !scannedUpper.has(n.toUpperCase()); });
+          name = nextRoster || ('Siswa ' + (state.records.length + 1));
+        }
+
+        const answersCopy = state.currentAnswers.slice(0, state.questionCount);
+        const existingIdx = state.records.findIndex(function (r) {
+          return r.name.toUpperCase() === name.toUpperCase();
+        });
+        if (existingIdx >= 0) {
+          state.records[existingIdx] = { name: name, className: state.className, answers: answersCopy };
+          showToast('Data ' + name + ' diperbarui (' + state.records.length + ' siswa di rekap).');
+        } else {
+          state.records.push({ name: name, className: state.className, answers: answersCopy });
+          showToast('Data ' + name + ' tersimpan (' + state.records.length + ' siswa di rekap).');
+        }
+
+        els.studentNameInput.value = '';
+        els.studentRosterSelect.value = '';
+        saveState();
+        renderHeader();
+        renderRosterControls();
+        renderRecap();
+
+        if (prepareNextScan) {
+          state.currentAnswers = Array(50).fill('');
+          els.scanStatusText.textContent = 'Siap scan siswa berikutnya (ke-' + (state.records.length + 1) + ').';
+          els.previewCanvas.classList.add('hidden');
+          renderDetectedGrid();
+          if (cameraStream) {
+            els.cameraVideo.classList.remove('hidden');
+            els.guideOverlay.classList.remove('hidden');
+            els.cameraPlaceholder.classList.add('hidden');
+          } else {
+            els.cameraPlaceholder.classList.remove('hidden');
+          }
+        }
+      }
+
+      els.btnSaveStudent.addEventListener('click', function () {
+        saveCurrentStudentRecord(false);
+      });
+
+      els.btnSaveAndNext.addEventListener('click', function () {
+        saveCurrentStudentRecord(true);
+      });
+
+      els.classNameInput.addEventListener('input', function () {
+        state.className = els.classNameInput.value.trim() || '7.11';
+        saveState();
+        renderHeader();
+      });
+
+      els.questionCountSelect.addEventListener('change', function () {
+        state.questionCount = parseInt(els.questionCountSelect.value, 10) || 50;
+        saveState();
+        renderHeader();
+        renderAnswerKeyGrid();
+        renderDetectedGrid();
+      });
+
+      els.sensitivityRange.addEventListener('input', function () {
+        state.sensitivity = parseInt(els.sensitivityRange.value, 10) || 72;
+        els.sensitivityVal.textContent = state.sensitivity;
+        saveState();
+      });
+
+      els.btnApplyBulkKey.addEventListener('click', function () {
+        const raw = els.bulkKeyInput.value.toUpperCase().replace(/[^ABCD]/g, '');
+        if (!raw) {
+          showToast('Masukkan huruf A, B, C, atau D untuk kunci.', true);
+          return;
+        }
+        for (let i = 0; i < Math.min(raw.length, state.questionCount); i++) {
+          state.answerKey[i] = raw[i];
+        }
+        saveState();
+        renderAnswerKeyGrid();
+        renderDetectedGrid();
+        showToast('Berhasil menerapkan ' + Math.min(raw.length, state.questionCount) + ' kunci jawaban.');
+      });
+
+      els.btnFillSampleKey.addEventListener('click', function () {
+        const sample = 'ABCDBACDBACDBACDABCDCBAABCDABCDBACDBACDBACDBACDABC';
+        for (let i = 0; i < 50; i++) {
+          state.answerKey[i] = sample[i % sample.length];
+        }
+        saveState();
+        renderAnswerKeyGrid();
+        renderDetectedGrid();
+        showToast('Kunci contoh 50 soal diisi.');
+      });
+
+      els.btnSaveRoster.addEventListener('click', function () {
+        const lines = els.rosterTextarea.value
+          .split('\n')
+          .map(function (s) { return s.trim(); })
+          .filter(Boolean);
+        state.roster = lines;
+        saveState();
+        renderRosterControls();
+        showToast('Daftar ' + lines.length + ' siswa disimpan.');
+      });
+
+      els.btnExportExcel.addEventListener('click', exportToExcel);
+
+      els.btnClearRecap.addEventListener('click', function () {
+        if (state.records.length === 0) return;
+        openConfirm('Hapus Semua Rekap?', 'Seluruh data nilai siswa yang sudah dipindai di kelas ini akan dihapus.', function () {
+          state.records = [];
+          saveState();
+          renderHeader();
+          renderRosterControls();
+          renderRecap();
+          showToast('Semua data rekap dihapus.');
+        });
+      });
+
+      els.btnRetakeImage.addEventListener('click', clearImageAndRetake);
+      els.btnScanAi.addEventListener('click', scanWithGeminiAi);
+
+      els.btnOpenAiModal.addEventListener('click', function () {
+        els.geminiApiKeyInput.value = geminiApiKey;
+        els.preferAiToggle.checked = preferAi;
+        els.aiModal.classList.remove('hidden');
+      });
+
+      els.btnCloseAiModal.addEventListener('click', function () {
+        els.aiModal.classList.add('hidden');
+      });
+
+      els.btnSaveAiKey.addEventListener('click', function () {
+        geminiApiKey = els.geminiApiKeyInput.value.trim();
+        preferAi = geminiApiKey ? true : Boolean(els.preferAiToggle.checked);
+        els.preferAiToggle.checked = preferAi;
+        saveState();
+        els.aiModal.classList.add('hidden');
+        showToast(geminiApiKey ? 'AI aktif! Setiap scan akan langsung dibaca AI.' : 'Kunci AI dikosongkan.');
+      });
+
+      els.btnClearAiKey.addEventListener('click', function () {
+        geminiApiKey = '';
+        preferAi = false;
+        els.geminiApiKeyInput.value = '';
+        els.preferAiToggle.checked = false;
+        saveState();
+        showToast('Kunci AI dihapus.');
+      });
+
+      els.confirmCancelBtn.addEventListener('click', closeConfirm);
+      els.confirmOkBtn.addEventListener('click', function () {
+        if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+        closeConfirm();
+      });
+
+      // Initialize
+      loadState();
+      els.classNameInput.value = state.className;
+      els.questionCountSelect.value = String(state.questionCount);
+      els.sensitivityRange.value = String(state.sensitivity);
+      els.sensitivityVal.textContent = state.sensitivity;
+      renderHeader();
+      renderRosterControls();
+      renderAnswerKeyGrid();
+      renderDetectedGrid();
+    })();
+  </script>
+</body>
+</html>
